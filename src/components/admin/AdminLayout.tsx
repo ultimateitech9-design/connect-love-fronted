@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useState } from "react";
 import { PhoneCall,
   LayoutDashboard,
   Users,
@@ -54,6 +54,7 @@ const nav = [
   { to: "/super-admin/roles", label: "Roles & Permissions", icon: KeyRound },
   { to: "/super-admin/logs", label: "System Logs", icon: ScrollText },
 ];
+export const SUPER_ADMIN_MODULE_COUNT = nav.length;
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
@@ -63,11 +64,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const sidebarOpen = sidebarPinned || sidebarHovered;
 
-  // Pre-warm all pages on mount for instant navigation
-  useEffect(() => {
-    nav.forEach((item) => router.prefetch(item.to));
-  }, [router]);
-
   useEffect(() => {
     if (typeof window === "undefined") return;
     setSidebarPinned(window.localStorage.getItem("super_admin_sidebar_pinned") === "true");
@@ -76,10 +72,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
-
-  const handleMouseEnter = useCallback((to: string) => {
-    router.prefetch(to);
-  }, [router]);
 
   const handleLogout = async () => {
     await logoutManagement();
@@ -133,9 +125,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                   } else {
                     router.push(item.to);
                   }
-                }}
-                onMouseEnter={() => {
-                  if (item.to !== "#logout") handleMouseEnter(item.to);
                 }}
                 className={cn(
                   "flex items-center w-full gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-300 cursor-pointer relative group",

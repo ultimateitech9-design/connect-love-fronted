@@ -1,15 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatCard } from "@/components/admin/StatCard";
 import { Users, Heart, DollarSign, Flag, UserCheck, Activity, Shield } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, type DashboardData, type AdminLogsData } from "@/lib/api";
+import { peekManagementRead } from "@/lib/managementReadCache";
+import { SUPER_ADMIN_MODULE_COUNT } from "@/components/admin/AdminLayout";
 import { getManagementToken } from "@/lib/auth";
 
-let dashboardSnapshot: { token: string; data: Awaited<ReturnType<typeof api.dashboard>>; updatedAt: Date } | null = null;
 
 const activityModuleColor: Record<string, string> = {
  "Verification": "text-emerald-600 bg-emerald-50",
@@ -38,6 +39,7 @@ const toneMap: Record<string, "pink" | "blue" | "violet" | "amber"> = {
  "Premium Users": "blue",
 };
 const ACTIVITY_PER_PAGE = 5;
+const RECENT_LOGS_PATH = "/logs?view=recent&limit=10";
 
 export default function HomePage() {
  const router = useRouter();
@@ -48,8 +50,9 @@ export default function HomePage() {
  const [error, setError] = useState("");
  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
  const [activityPage, setActivityPage] = useState(1);
- const statsInFlight = useRef(false);
- const logsInFlight = useRef(false);
+ const [logsLoading, setLogsLoading] = useState(true);
+ const [logsError, setLogsError] = useState("");
+ const [access, setAccess] = useState<DashboardData["access"]>();
 
  const handleCardClick = (label: string) => {
    switch (label) {
@@ -80,63 +83,40 @@ export default function HomePage() {
    }
  };
 
- const fetchStats = async (silent = false) => {
- if (statsInFlight.current) return;
- statsInFlight.current = true;
- const token = getManagementToken();
- if (!silent) setLoading(true);
- setError("");
- try {
- const data = await api.dashboard();
- if (token !== getManagementToken()) return;
- setStats(data.stats);
- setGrowth(data.growth || []);
- const updatedAt = new Date();
- setLastRefresh(updatedAt);
- if (token) dashboardSnapshot = { token, data, updatedAt };
- } catch {
- setError("Failed to load data from backend. Is the backend server running?");
- } finally {
- statsInFlight.current = false;
- setLoading(false);
- }
- };
-
  useEffect(() => {
  let active = true;
- const cached = dashboardSnapshot;
  const token = getManagementToken();
- if (cached && cached.token === token) {
- setStats(cached.data.stats);
- setGrowth(cached.data.growth || []);
- setLastRefresh(cached.updatedAt);
- setLoading(false);
- }
- const fetchLogs = async () => {
- if (logsInFlight.current) return;
- logsInFlight.current = true;
- try {
- const logs = await api.logs();
- if (!active || token !== getManagementToken()) return;
- setActivityLog(logs.logs.map((log) => ({
- action: log.activity,
- time: log.createdAt ? new Date(log.createdAt).toLocaleString() : log.action,
- module: log.module || log.user,
+ const cached = peekManagementRead<DashboardData>("/dashboard");
+ const cachedLogs = peekManagementRead<AdminLogsData>(RECENT_LOGS_PATH);
+ const applyStats = (data: DashboardData) => {
+   setStats(data.stats); setGrowth(data.growth || []); setAccess(data.access); setLastRefresh(new Date());
+ };
+ const applyLogs = (data: AdminLogsData) => setActivityLog(data.logs.map(log => ({
+   action: log.activity, time: log.createdAt ? new Date(log.createdAt).toLocaleString() : log.action || "", module: log.module || log.user || "System",
  })));
- } catch {
- // Activity failures must not hide dashboard statistics.
- } finally { logsInFlight.current = false; }
+ if (cached) { applyStats(cached); setLoading(false); }
+ if (cachedLogs) { applyLogs(cachedLogs); setLogsLoading(false); }
+ const refreshStats = async () => {
+   try {
+     const data = await api.dashboard();
+     if (!active || token !== getManagementToken()) return;
+     applyStats(data); setError("");
+   } catch (reason) { if (active && token === getManagementToken()) setError(reason instanceof Error ? reason.message : "Dashboard could not be loaded."); }
+   finally { if (active) setLoading(false); }
  };
- void fetchStats(Boolean(cached && cached.token === token));
- void fetchLogs();
- const refresh = () => { if (document.visibilityState === "visible") { void fetchStats(true); void fetchLogs(); } };
- window.addEventListener("focus", refresh);
- document.addEventListener("visibilitychange", refresh);
- return () => {
- active = false;
- window.removeEventListener("focus", refresh);
- document.removeEventListener("visibilitychange", refresh);
+ const refreshLogs = async () => {
+   try {
+     const data = await api.logs({ view: "recent", limit: 10 });
+     if (!active || token !== getManagementToken()) return;
+     applyLogs(data); setLogsError("");
+   } catch (reason) { if (active && token === getManagementToken()) setLogsError(reason instanceof Error ? reason.message : "Recent activity could not be loaded."); }
+   finally { if (active) setLogsLoading(false); }
  };
+ // Independent requests; shared TTL cache also coalesces StrictMode remounts.
+ void refreshStats(); void refreshLogs();
+ const refresh = () => { if (document.visibilityState === "visible") { void refreshStats(); void refreshLogs(); } };
+ window.addEventListener("focus", refresh); document.addEventListener("visibilitychange", refresh);
+ return () => { active = false; window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
  }, []);
 
  const activityPageCount = Math.max(1, Math.ceil(activityLog.length / ACTIVITY_PER_PAGE));
@@ -154,7 +134,7 @@ export default function HomePage() {
  </PageHeader>
 
  {error && (
- <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 text-sm flex items-center gap-2">
+ <div role="alert" className="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 text-sm flex items-center gap-2">
  ⚠️ {error}
  </div>
  )}
@@ -191,10 +171,10 @@ export default function HomePage() {
  </h3>
  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
  {[
- { label: "Modules", value: "10", color: "text-primary" },
- { label: "Permissions", value: "32", color: "text-violet-600" },
+ { label: "Modules", value: String(SUPER_ADMIN_MODULE_COUNT), color: "text-primary" },
+ { label: "Permissions", value: access?.permissions == null ? "?" : String(access.permissions), color: "text-violet-600" },
  { label: "Access Level", value: "100%", color: "text-emerald-600" },
- { label: "Active Sessions", value: "2", color: "text-primary" },
+ { label: "Active Sessions", value: access ? String(access.activeSessions) : "?", color: "text-primary" },
  ].map((item) => (
  <div key={item.label} className="rounded-xl bg-card border border-border p-4 text-center shadow-sm hover:shadow-md transition-shadow">
  <p className={`text-2xl font-bold ${item.color}`}>{item.value}</p>
@@ -204,7 +184,7 @@ export default function HomePage() {
  </div>
  </div>
 
- <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
+ <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
  <div className="rounded-2xl bg-card border border-border p-6 shadow-card">
  <div className="flex items-center justify-between mb-4">
  <div>
@@ -220,8 +200,9 @@ export default function HomePage() {
  </span>
  </div>
  </div>
- <div className="h-[350px]">
- <ResponsiveContainer width="100%" height="100%">
+ <div className="h-[350px] min-w-0" aria-label="Growth chart">
+ {loading && growth.length === 0 ? <p role="status" className="grid h-full place-items-center text-sm text-muted-foreground">Loading growth...</p> : growth.length === 0 ? <p className="grid h-full place-items-center text-sm text-muted-foreground">No growth records yet.</p> : <>
+ <ResponsiveContainer width="100%" height="100%" minWidth={0}>
  <AreaChart data={growth}>
  <defs>
  <linearGradient id="gPink" x1="0" y1="0" x2="0" y2="1">
@@ -239,10 +220,10 @@ export default function HomePage() {
  <Tooltip
  contentStyle={{ background: "white", border: "1px solid oklch(0.92 0.03 330)", borderRadius: 12 }}
  />
- <Area type="monotone" dataKey="users" stroke="oklch(0.7 0.22 350)" strokeWidth={2.5} fill="url(#gPink)" />
- <Area type="monotone" dataKey="matches" stroke="oklch(0.6 0.2 250)" strokeWidth={2.5} fill="url(#gBlue)" />
+ <Area type="monotone" dataKey="users" dot={{ r: 3 }} stroke="oklch(0.7 0.22 350)" strokeWidth={2.5} fill="url(#gPink)" />
+ <Area type="monotone" dataKey="matches" dot={{ r: 3 }} stroke="oklch(0.6 0.2 250)" strokeWidth={2.5} fill="url(#gBlue)" />
  </AreaChart>
- </ResponsiveContainer>
+ </ResponsiveContainer></>}
  </div>
  </div>
 
@@ -252,7 +233,10 @@ export default function HomePage() {
  <Activity className="h-4.5 w-4.5 text-primary" />
  <h2 className="font-semibold text-foreground">Recent Activity</h2>
  </div>
- <div className="divide-y divide-border flex-1">
+ <div className="divide-y divide-border flex-1" aria-busy={logsLoading}>
+ {logsLoading && activityLog.length === 0 && <p role="status" className="p-6 text-sm text-muted-foreground">Loading recent activity...</p>}
+ {logsError && <p role="alert" className="p-4 text-sm text-rose-600">{logsError}</p>}
+ {!logsLoading && !logsError && activityLog.length === 0 && <p className="p-6 text-sm text-muted-foreground">No recent activity.</p>}
  {visibleActivity.map((entry, i) => {
  const tagColor = activityModuleColor[entry.module] ?? "text-muted-foreground bg-muted";
  return (

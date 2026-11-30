@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+  // Allow an isolated production check without replacing the running dev cache.
+  distDir: process.env.NEXT_BUILD_DIR || ".next",
   poweredByHeader: false,
   compress: true,
   async redirects() {

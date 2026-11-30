@@ -1,4 +1,5 @@
 import { API_ORIGIN } from "@/config/runtime";
+import { cachedManagementRead, clearManagementReads } from "./managementReadCache";
 const API_BASE = API_ORIGIN;
 const BASE = `${API_BASE.replace(/\/$/, "")}/api`;
 
@@ -28,6 +29,7 @@ async function request<T>(url: string, init: RequestInit = {}, preferManagement 
   const detail = Array.isArray(payload?.message) ? payload.message.join(" ") : payload?.message;
   throw new Error(detail || `API error ${res.status}`);
  }
+ if (preferManagement && init.method && !["GET", "HEAD"].includes(init.method.toUpperCase())) clearManagementReads();
  return res.json();
 }
 
@@ -82,8 +84,11 @@ export type CampaignInput = {
  status?: "draft" | "active";
 };
 
+export type DashboardData = { stats: { label: string; value: string; delta: string }[]; growth?: { month?: string; m: string; users: number; matches: number }[]; access?: { activeSessions: number; permissions: number | null } };
+export type AdminLogsData = { logs: { id: string; user?: string; activity: string; ipAddress?: string; action?: string; module?: string; role?: string; device?: string; loginAt?: string; lastActivityAt?: string; logoutAt?: string; durationSeconds?: number | null; createdAt?: string }[]; total?: number; page?: number; limit?: number; hasMore?: boolean; summary?: { totalSessions: number; activeSessions: number; completedSessions: number; totalUsageSeconds: number } };
+
 export const api = {
- dashboard: () => apiFetch<{ stats: { label: string; value: string; delta: string }[]; growth?: { m: string; users: number; matches: number }[] }>("/dashboard"),
+ dashboard: () => cachedManagementRead("/dashboard", signal => apiFetch<DashboardData>("/dashboard", { signal, cache: "no-store" })),
  users: (search = "", page = 1, limit = 100, filter?: "premium", gender?: "all" | "male" | "female") => {
    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
    if (search.trim()) params.set("search", search.trim());
@@ -101,7 +106,12 @@ export const api = {
  security: () => apiFetch<{ loginActivity: { day: string; success: number; failed: number }[]; loginAttempts: number; failedLogins: number; activeSessions: number; blockedAccounts: number }>("/security"),
  settings: () => apiFetch<{ settings: { maintenanceMode: boolean; userRegistrations: boolean; matchingSystem: boolean; premiumMemberships: boolean } }>("/settings"),
  roles: () => apiFetch<{ roles: { role: string; assignedUsers: number; permissions: number; status: string }[] }>("/roles"),
- logs: () => apiFetch<{ logs: { id: string; user: string; activity: string; ipAddress: string; action: string; module?: string; role?: string; device?: string; loginAt?: string; lastActivityAt?: string; logoutAt?: string; durationSeconds?: number | null; createdAt?: string }[] }>("/logs"),
+ logs: (options: { view?: "recent" | "full"; limit?: number; page?: number; search?: string; status?: "All" | "Active" | "Completed" } = {}) => {
+   const query = new URLSearchParams();
+   for (const [name, value] of Object.entries(options)) if (value !== undefined && value !== "") query.set(name, String(value));
+   const path = "/logs" + (query.size ? "?" + query.toString() : "");
+   return cachedManagementRead(path, signal => apiFetch<AdminLogsData>(path, { signal, cache: "no-store" }), options.view === "recent" ? 15000 : 5000);
+ },
  superAdmin: () => apiFetch<{
  superAdmin: {
  profile: {

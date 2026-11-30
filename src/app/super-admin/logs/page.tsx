@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Activity, AlertCircle, Clock3, Filter, LogOut, Search, ScrollText } from 'lucide-react';
 import { api } from '@/lib/api';
 import { StatCard } from '@/components/admin/StatCard';
@@ -66,62 +66,40 @@ export default function LogsPage() {
   const [loading, setLoading] = useState(true);
   const [logsError, setLogsError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState({ totalSessions: 0, activeSessions: 0, completedSessions: 0, totalUsageSeconds: 0 });
 
-  const fetchLogs = async () => {
-    setLogsError('');
-    try {
-      const res = await api.logs();
-      setAllLogs(res.logs.map((log) => ({
-        id: log.id,
-        user: log.user,
-        role: (log.role || 'system').replaceAll('_', ' '),
-        ip: log.ipAddress,
-        device: log.device || 'Unknown device',
-        loginAt: log.loginAt,
-        lastActivityAt: log.lastActivityAt,
-        logoutAt: log.logoutAt,
-        durationSeconds: log.durationSeconds,
-        status: log.loginAt ? (log.logoutAt ? 'Completed' : 'Active') : 'Event',
-        activity: log.activity,
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    let active = true;
+    if (query !== searchQuery.trim()) return;
+    setLoading(true); setLogsError("");
+    api.logs({ page: currentPage, limit: LOGS_PER_PAGE, search: query, status: statusFilter }).then(res => {
+      if (!active) return;
+      setAllLogs(res.logs.map(log => ({
+        id: log.id, user: log.user || "System", role: (log.role || "system").replaceAll("_", " "), ip: log.ipAddress || "", device: log.device || "Unknown device",
+        loginAt: log.loginAt, lastActivityAt: log.lastActivityAt, logoutAt: log.logoutAt, durationSeconds: log.durationSeconds,
+        status: log.loginAt ? (log.logoutAt ? "Completed" : "Active") : "Event", activity: log.activity,
       })));
-    } catch {
-      setLogsError('Backend se logs load nahi hue.');
-    } finally {
-      setLoading(false);
-    }
-  };
+      setTotal(res.total ?? res.logs.length);
+      if (res.summary) setSummary(res.summary);
+    }).catch(reason => { if (active) setLogsError(reason instanceof Error ? reason.message : "Logs could not be loaded."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [currentPage, query, statusFilter, searchQuery]);
 
-  useEffect(() => {
-    fetchLogs();
-    return undefined;
-  }, []);
-
-  const filteredLogs = useMemo(() => allLogs.filter((log) => {
-    const query = searchQuery.toLowerCase().trim();
-    const matchesSearch = !query || [log.user, log.role, log.ip, log.activity]
-      .some((value) => value.toLowerCase().includes(query));
-    const matchesStatus = statusFilter === 'All' || log.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  }), [allLogs, searchQuery, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOGS_PER_PAGE));
-  const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * LOGS_PER_PAGE;
-    return filteredLogs.slice(start, start + LOGS_PER_PAGE);
-  }, [currentPage, filteredLogs]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter]);
-
-  useEffect(() => {
-    setCurrentPage((page) => Math.min(page, totalPages));
-  }, [totalPages]);
-
-  const sessionLogs = allLogs.filter((log) => log.loginAt);
-  const activeCount = sessionLogs.filter((log) => log.status === 'Active').length;
-  const completedCount = sessionLogs.filter((log) => log.status === 'Completed').length;
-  const totalSeconds = sessionLogs.reduce((sum, log) => sum + (log.durationSeconds || 0), 0);
+  const filteredLogs = allLogs;
+  const paginatedLogs = allLogs;
+  const totalPages = Math.max(1, Math.ceil(total / LOGS_PER_PAGE));
+  const activeCount = summary.activeSessions;
+  const completedCount = summary.completedSessions;
+  const totalSeconds = summary.totalUsageSeconds;
+  useEffect(() => { if (!loading && currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages, loading]);
 
   return (
     <div>
@@ -134,26 +112,26 @@ export default function LogsPage() {
       )}
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Total Sessions" value={String(sessionLogs.length)} icon={ScrollText} tone="pink" onClick={() => setStatusFilter('All')} />
-        <StatCard label="Active Now" value={String(activeCount)} icon={Activity} tone="blue" onClick={() => setStatusFilter('Active')} />
-        <StatCard label="Logged Out" value={String(completedCount)} icon={LogOut} tone="violet" onClick={() => setStatusFilter('Completed')} />
+        <StatCard label="Total Sessions" value={String(summary.totalSessions)} icon={ScrollText} tone="pink" onClick={() => { setStatusFilter('All'); setCurrentPage(1); }} />
+        <StatCard label="Active Now" value={String(activeCount)} icon={Activity} tone="blue" onClick={() => { setStatusFilter('Active'); setCurrentPage(1); }} />
+        <StatCard label="Logged Out" value={String(completedCount)} icon={LogOut} tone="violet" onClick={() => { setStatusFilter('Completed'); setCurrentPage(1); }} />
         <StatCard label="Total Usage" value={formatDuration(totalSeconds)} icon={Clock3} tone="amber" />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-[300px]">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search user, role, IP..." className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-3 text-sm outline-none transition-colors focus:border-primary" />
+          <input value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }} placeholder="Search user, role, IP..." className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-3 text-sm outline-none transition-colors focus:border-primary" />
         </div>
         <div className="flex items-center gap-2">
           <span className="flex items-center gap-1 text-xs font-semibold text-muted-foreground"><Filter className="h-3.5 w-3.5" /> Status:</span>
           {(['All', 'Active', 'Completed'] as const).map((filter) => (
-            <button key={filter} onClick={() => setStatusFilter(filter)} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${statusFilter === filter ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-card text-foreground hover:bg-accent'}`}>
+            <button key={filter} onClick={() => { setStatusFilter(filter); setCurrentPage(1); }} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${statusFilter === filter ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-card text-foreground hover:bg-accent'}`}>
               {filter}
             </button>
           ))}
         </div>
-        <span className="ml-auto text-xs text-muted-foreground">Showing {filteredLogs.length ? (currentPage - 1) * LOGS_PER_PAGE + 1 : 0}-{Math.min(currentPage * LOGS_PER_PAGE, filteredLogs.length)} of {filteredLogs.length} logs</span>
+        <span className="ml-auto text-xs text-muted-foreground">Showing {total ? (currentPage - 1) * LOGS_PER_PAGE + 1 : 0}-{Math.min(currentPage * LOGS_PER_PAGE, total)} of {total} logs</span>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -167,7 +145,7 @@ export default function LogsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? Array.from({ length: 5 }).map((_, index) => (
+              {loading && !allLogs.length ? Array.from({ length: 5 }).map((_, index) => (
                 <tr key={index} className="border-t border-border">
                   {Array.from({ length: 7 }).map((__, cell) => <td key={cell} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-muted" /></td>)}
                 </tr>
