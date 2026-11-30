@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { RegistrationSource, type RegistrationOrigin } from "@/components/management/RegistrationSource";
 import {
@@ -27,7 +27,7 @@ type StatusFilter = "All" | Status;
 type Verification = "Verified" | "Pending" | "Revoked";
 type Account = string;
 type Role = string;
-type CreatableRole = "User" | "Admin" | "Sales" | "Support";
+type CreatableRole = "User" | "Admin" | "Sales" | "Support" | "Agent" | "Super Admin";
 type RoleFilter = "All" | Role;
 
 interface Row extends RegistrationOrigin {
@@ -84,12 +84,15 @@ function buildRow(u: RegistrationOrigin & { id: string; name: string; email: str
 }
 
 const monoLabel = "font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground";
-const roleValueMap: Record<CreatableRole, "user" | "admin" | "sales" | "support"> = {
+const roleValueMap: Record<CreatableRole, "user" | "admin" | "sales" | "support" | "agent" | "super_admin"> = {
  User: "user",
  Admin: "admin",
  Sales: "sales",
  Support: "support",
+ Agent: "agent",
+ "Super Admin": "super_admin",
 };
+const loginPaths: Record<CreatableRole, string> = { User: "/login", Admin: "/management/admin", Sales: "/management/sales", Support: "/management/support", Agent: "/coordinator/login", "Super Admin": "/management/super-admin" };
 function getVisiblePages(currentPage: number, totalPages: number): Array<number | "ellipsis-left" | "ellipsis-right"> {
  if (totalPages <= 7) {
    return Array.from({ length: totalPages }, (_, index) => index + 1);
@@ -132,6 +135,8 @@ export default function UsersPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newRole, setNewRole] = useState<CreatableRole>("Admin");
   const [creatingId, setCreatingId] = useState(false);
+  const creatingRef = useRef(false);
+  const [createdAccount, setCreatedAccount] = useState<{ message: string; loginPath: string; role: CreatableRole } | null>(null);
 
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
@@ -186,21 +191,25 @@ export default function UsersPage() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingRef.current) return;
     if (!newName || !newEmail || !newPassword) return;
     if (newPassword !== confirmPassword) {
       setError("Password and confirm password do not match.");
       return;
     }
     setError("");
+    creatingRef.current = true;
     setCreatingId(true);
     try {
-      await api.createManagementUser({ name: newName, email: newEmail, password: newPassword, role: roleValueMap[newRole] });
+      const result = await api.createManagementUser({ name: newName, email: newEmail, password: newPassword, role: roleValueMap[newRole] });
+      setCreatedAccount({ message: result.message, loginPath: result.loginPath, role: newRole });
       await fetchUsers();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create user in backend.");
       return;
     } finally {
       setCreatingId(false);
+      creatingRef.current = false;
     }
     setNewName("");
     setNewEmail("");
@@ -294,7 +303,7 @@ export default function UsersPage() {
  </div>
  <div className="space-y-1.5">
  <label className="text-xs font-semibold uppercase text-muted-foreground">Role</label>
- <select value={newRole} onChange={e => setNewRole(e.target.value as CreatableRole)} className="w-full h-10 px-3 rounded-lg border border-border bg-background text-sm outline-none focus:border-primary">
+ <select aria-label="Account Role" value={newRole} onChange={e => setNewRole(e.target.value as CreatableRole)} className="w-full h-10 px-3 rounded-lg border border-border bg-background text-sm outline-none focus:border-primary">
  <option value="User">User</option>
  <option value="Admin">Admin</option>
  <option value="Sales">Sales</option>
@@ -309,6 +318,7 @@ export default function UsersPage() {
  </form>
  </div>
 
+ {createdAccount && <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-semibold">{createdAccount.message}</p><p className="mt-1">Use the assigned email and password to sign in: <a href={createdAccount.loginPath} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{createdAccount.role} login</a>.</p>{createdAccount.role === "Agent" && <a href="/super-admin/agents" className="mt-2 inline-block font-semibold underline">Manage this ID under Registered Agents</a>}</div>}
  {showModal && (
  <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.68)", backdropFilter: "blur(7px)" }} onClick={(event) => { if (event.target === event.currentTarget && !creatingId) setShowModal(false); }}>
  <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200">
@@ -323,7 +333,7 @@ export default function UsersPage() {
  <div className="space-y-1.5"><label className={monoLabel}>Login Email</label><input required type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground caret-pink-500 outline-none placeholder:text-muted-foreground focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20" placeholder="name@company.com" /></div>
  <div className="space-y-1.5"><label className={monoLabel}>Password</label><input required minLength={8} type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground caret-pink-500 outline-none placeholder:text-muted-foreground focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20" placeholder="Minimum 8 characters" /></div>
  <div className="space-y-1.5"><label className={monoLabel}>Confirm Password</label><input required minLength={8} type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground caret-pink-500 outline-none placeholder:text-muted-foreground focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20" placeholder="Repeat password" /></div>
- <div className="space-y-1.5 sm:col-span-2"><label className={monoLabel}>Account Role</label><select value={newRole} onChange={(e) => setNewRole(e.target.value as CreatableRole)} className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20"><option value="User">User</option><option value="Admin">Admin</option><option value="Sales">Sales</option><option value="Support">Support</option></select><p className="text-xs text-muted-foreground">User creates a regular Free account; they complete their profile after login.</p></div>
+ <div className="space-y-1.5 sm:col-span-2"><label className={monoLabel}>Account Role</label><select aria-label="Account Role" value={newRole} onChange={(e) => setNewRole(e.target.value as CreatableRole)} className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20"><option value="User">User</option><option value="Admin">Admin</option><option value="Sales">Sales</option><option value="Support">Support</option><option value="Agent">Agent</option><option value="Super Admin">Super Admin</option></select><p className="text-xs text-muted-foreground">{newRole === "User" ? "User creates a regular Free account; they complete their profile after login." : `This ID can sign in at ${loginPaths[newRole]} and access its dashboard.`}{newRole === "Agent" && " The account will appear under Registered Agents."}</p></div>
  </div>
  <div className="mt-6 flex justify-end gap-3 border-t border-border pt-5"><button type="button" disabled={creatingId} onClick={() => setShowModal(false)} className="h-10 rounded-lg border border-border bg-card px-5 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50">Cancel</button><button type="submit" disabled={creatingId} className="h-10 min-w-32 rounded-lg px-5 text-sm font-semibold text-white shadow-md disabled:opacity-50" style={{ background: "var(--gradient-brand)" }}>{creatingId ? "Creating..." : "Create ID"}</button></div>
  </form>

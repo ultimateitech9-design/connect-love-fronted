@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, Loader2, Plus, Power, TicketPercent, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -15,9 +15,13 @@ export default function CouponsPage() {
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const pending = useRef(new Set<string>());
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
-    try { setCoupons(await apiFetch<Coupon[]>("/coupons")); }
+    const sequence = ++loadSequence.current;
+    try { const value = await apiFetch<Coupon[]>("/coupons", { cache: "no-store" }); if (sequence === loadSequence.current) setCoupons(value); }
     catch (error) { toast.error(error instanceof Error ? error.message : "Coupons could not be loaded."); }
     finally { setLoading(false); }
   }, []);
@@ -36,13 +40,29 @@ export default function CouponsPage() {
   };
 
   const toggle = async (coupon: Coupon) => {
-    try { await apiFetch(`/coupons/${coupon.id}`, { method: "PATCH", body: JSON.stringify({ active: !coupon.active }) }); await load(); }
+    if (pending.current.has(coupon.id)) return;
+    pending.current.add(coupon.id); setPendingIds(new Set(pending.current));
+    try {
+      const updated = await apiFetch<Coupon>(`/coupons/${coupon.id}`, { method: "PATCH", body: JSON.stringify({ active: !coupon.active }) });
+      loadSequence.current++;
+      setCoupons(current => current.map(item => item.id === coupon.id ? updated : item));
+      toast.success(updated.active ? "Coupon activated." : "Coupon deactivated.");
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : "Coupon could not be updated."); }
+    finally { pending.current.delete(coupon.id); setPendingIds(new Set(pending.current)); }
   };
   const remove = async (coupon: Coupon) => {
-    if (!confirm(`Remove coupon ${coupon.code}? Used coupons will be deactivated to preserve payment history.`)) return;
-    try { await apiFetch(`/coupons/${coupon.id}`, { method: "DELETE" }); toast.success("Coupon removed."); await load(); }
+    if (pending.current.has(coupon.id)) return;
+    if (!confirm(`Delete coupon ${coupon.code}? Existing payment history will be kept.`)) return;
+    pending.current.add(coupon.id); setPendingIds(new Set(pending.current));
+    try {
+      await apiFetch(`/coupons/${coupon.id}`, { method: "DELETE" });
+      loadSequence.current++;
+      setCoupons(current => current.filter(item => item.id !== coupon.id));
+      toast.success("Coupon deleted.");
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : "Coupon could not be removed."); }
+    finally { pending.current.delete(coupon.id); setPendingIds(new Set(pending.current)); }
   };
 
   return <div className="space-y-6 p-6">
@@ -57,7 +77,7 @@ export default function CouponsPage() {
 
     <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
       <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-left text-sm"><thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground"><tr><th className="p-4">Code</th><th>Discount</th><th>Plan</th><th>Usage</th><th>Expires</th><th>Status</th><th className="pr-4 text-right">Actions</th></tr></thead>
-      <tbody>{loading ? <tr><td colSpan={7} className="p-12 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-rose-500" /></td></tr> : coupons.map(coupon => <tr key={coupon.id} className="border-b border-border last:border-0"><td className="p-4"><span className="inline-flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 font-black tracking-wider text-rose-600"><TicketPercent className="h-4 w-4" />{coupon.code}</span></td><td className="font-bold text-emerald-600">{coupon.discountPercent}% OFF</td><td className="capitalize">{coupon.applicablePlan === "platinum" ? "Diamond" : coupon.applicablePlan === "coins" ? "Wallet coins" : coupon.applicablePlan === "all" ? "All plans" : coupon.applicablePlan}</td><td>{coupon.usedCount}{coupon.maxUses ? ` / ${coupon.maxUses}` : " / Unlimited"}</td><td>{coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString() : "No expiry"}</td><td><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${coupon.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{coupon.active ? "Active" : "Inactive"}</span></td><td className="pr-4"><div className="flex justify-end gap-2"><button onClick={() => toggle(coupon)} className="grid h-9 w-9 place-items-center rounded-full border border-border" title={coupon.active ? "Deactivate" : "Activate"}><Power className={`h-4 w-4 ${coupon.active ? "text-emerald-600" : "text-slate-400"}`} /></button><button onClick={() => remove(coupon)} className="grid h-9 w-9 place-items-center rounded-full border border-rose-100 text-rose-500" title="Remove"><Trash2 className="h-4 w-4" /></button></div></td></tr>)}</tbody></table></div>
+      <tbody>{loading ? <tr><td colSpan={7} className="p-12 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-rose-500" /></td></tr> : coupons.map(coupon => <tr key={coupon.id} className="border-b border-border last:border-0"><td className="p-4"><span className="inline-flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 font-black tracking-wider text-rose-600"><TicketPercent className="h-4 w-4" />{coupon.code}</span></td><td className="font-bold text-emerald-600">{coupon.discountPercent}% OFF</td><td className="capitalize">{coupon.applicablePlan === "platinum" ? "Diamond" : coupon.applicablePlan === "coins" ? "Wallet coins" : coupon.applicablePlan === "all" ? "All plans" : coupon.applicablePlan}</td><td>{coupon.usedCount}{coupon.maxUses ? ` / ${coupon.maxUses}` : " / Unlimited"}</td><td>{coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString() : "No expiry"}</td><td><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${coupon.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{coupon.active ? "Active" : "Inactive"}</span></td><td className="pr-4"><div className="flex justify-end gap-2"><button disabled={pendingIds.has(coupon.id)} aria-label={`${coupon.active ? "Deactivate" : "Activate"} coupon ${coupon.code}`} onClick={() => toggle(coupon)} className="grid h-9 w-9 place-items-center rounded-full border border-border disabled:cursor-wait disabled:opacity-40" title={coupon.active ? "Deactivate" : "Activate"}><Power className={`h-4 w-4 ${coupon.active ? "text-emerald-600" : "text-slate-400"}`} /></button><button disabled={pendingIds.has(coupon.id)} aria-label={`Delete coupon ${coupon.code}`} onClick={() => remove(coupon)} className="grid h-9 w-9 place-items-center rounded-full border border-rose-100 text-rose-500 disabled:cursor-wait disabled:opacity-40" title="Delete"><Trash2 className="h-4 w-4" /></button></div></td></tr>)}</tbody></table></div>
       {!loading && coupons.length === 0 && <div className="p-12 text-center text-sm text-muted-foreground">No coupons yet. Create your first discount coupon.</div>}
     </div>
 

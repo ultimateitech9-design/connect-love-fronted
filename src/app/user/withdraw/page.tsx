@@ -42,7 +42,7 @@ export default function WithdrawPage() {
               <p className="text-sm text-muted-foreground">Coins you earned from gifts and calls. 1 coin = ₹1.</p>
             </div>
           </div>
-          <WithdrawPanel api={memberPayoutApi} earningsLabel="Available earnings" />
+          <WithdrawPanel api={memberPayoutApi} earningsLabel="Available earnings" minimumCoins={1000} />
         </section>
       </div>
     </main>

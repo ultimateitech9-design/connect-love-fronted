@@ -6,6 +6,7 @@ import { UserDirectoryAvatar, directoryAvatarKey } from '@/components/management
 import { AlertCircle, BadgeCheck, Camera, Save, Search, Trash2, UserRoundSearch, X } from "lucide-react";
 import { api, apiFetch } from "@/lib/api";
 import { ProfilePhotoManager } from "@/components/management/ProfilePhotoManager";
+import { FullPhotoLink } from "@/components/management/FullPhotoLink";
 import { RegistrationSource, type RegistrationOrigin } from "@/components/management/RegistrationSource";
 import { UserActivityPanel } from "@/features/management/UserActivityPanel";
 import type { UserActivity } from "@/features/management/userActivity";
@@ -442,7 +443,7 @@ export default function User360Page() {
  <>
  <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
  <div className="flex flex-wrap items-center gap-5">
- {details.avatarUrl ? <img src={details.avatarUrl} alt={details.name} className="h-24 w-24 rounded-2xl object-cover ring-1 ring-border" /> : <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 text-2xl font-black text-white">{initials(details.name)}</div>}
+ {details.avatarUrl ? <FullPhotoLink source={details.avatarUrl} label={`Open ${details.name} profile photo in full size`} className="block shrink-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500"><img src={details.avatarUrl} alt={details.name} className="h-24 w-24 rounded-2xl object-cover ring-1 ring-border" /></FullPhotoLink> : <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 text-2xl font-black text-white">{initials(details.name)}</div>}
  <div className="min-w-0 flex-1">
  <div className="flex flex-wrap items-center gap-2">
  <h2 className="truncate text-2xl font-black text-foreground">{details.name}</h2>

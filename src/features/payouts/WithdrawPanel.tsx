@@ -78,9 +78,9 @@ function AccountFields({ form, onChange, editingBankNumber }: { form: PayoutForm
   );
 }
 
-export function WithdrawPanel({ api, earningsLabel }: { api: PayoutApi; earningsLabel: string }) {
+export function WithdrawPanel({ api, earningsLabel, minimumCoins = 500 }: { api: PayoutApi; earningsLabel: string; minimumCoins?: number }) {
   const [balance, setBalance] = useState<number | null>(null);
-  const [minimum, setMinimum] = useState(500);
+  const [minimum, setMinimum] = useState(minimumCoins);
   const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
   const [history, setHistory] = useState<WithdrawalItem[]>([]);
   const [selected, setSelected] = useState<string>(NEW);
@@ -98,9 +98,9 @@ export function WithdrawPanel({ api, earningsLabel }: { api: PayoutApi; earnings
     setBalance(nextBalance);
     setAccounts(nextAccounts);
     setHistory(nextHistory.items);
-    setMinimum(nextHistory.minimum);
+    setMinimum(Math.max(minimumCoins, nextHistory.minimum));
     return nextAccounts;
-  }, [api]);
+  }, [api, minimumCoins]);
 
   useEffect(() => {
     refresh()
