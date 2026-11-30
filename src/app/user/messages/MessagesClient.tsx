@@ -26,7 +26,6 @@ import { PresenceDot, useOnlineIds } from "@/features/presence/presence";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { MESSAGE_REACTIONS, reportMessage } from "@/features/messages/messageActionsApi";
-import { getStoredTheme, type AppTheme } from "@/features/theme/theme";
 
 const API_URL = API_ORIGIN;
 const VOICE_MESSAGE_PREFIX = "__voice_message__:";
@@ -234,7 +233,7 @@ function ContextMenuContent({ children, className }: { children: ReactNode; clas
   return createPortal(
     <div
       ref={menuRef}
-      className={cn("fixed z-[100] max-h-[calc(100dvh-16px)] overflow-y-auto border border-slate-200 bg-white p-1 text-slate-800 shadow-xl", className)}
+      className={cn("fixed z-[100] max-h-[calc(100dvh-16px)] overflow-y-auto border border-border bg-card p-1 text-foreground shadow-xl", className)}
       style={{
         left: position.left,
         top: position.top,
@@ -254,7 +253,7 @@ function ContextMenuItem({ children, className, onClick }: { children: ReactNode
   return (
     <button
       type="button"
-      className={cn("flex w-full items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-rose-50 focus:bg-rose-50", className)}
+      className={cn("flex w-full items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-rose-50 focus:bg-rose-50 dark:hover:bg-slate-800 dark:focus:bg-slate-800", className)}
       onClick={() => {
         onClick?.();
         context?.setMenu({ open: false, x: 0, y: 0 });
@@ -1058,7 +1057,7 @@ function CallLogContent({ content, isMe }: { content: string; isMe: boolean }) {
     <div className="flex min-w-[180px] items-center gap-3 py-0.5 pr-2">
       <span className={cn(
         "grid h-10 w-10 shrink-0 place-items-center rounded-full",
-        isMe ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700",
+        isMe ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
       )}>
         <Icon className="h-5 w-5" />
       </span>
@@ -1836,14 +1835,7 @@ function LockedFirstImpressionReply() {
 }
 
 export default function Messages() {
-  const [appTheme, setAppTheme] = useState<AppTheme>("light");
   const [activeId, setActiveId] = useState<string | null>(null);
-  useEffect(() => {
-    setAppTheme(getStoredTheme());
-    const syncTheme = (event: Event) => setAppTheme((event as CustomEvent<AppTheme>).detail || getStoredTheme());
-    window.addEventListener("connect-love-theme-change", syncTheme);
-    return () => window.removeEventListener("connect-love-theme-change", syncTheme);
-  }, []);
   const [firstImpressions, setFirstImpressions] = useState<InboxFirstImpression[]>([]);
   const [firstImpressionsUnlocked, setFirstImpressionsUnlocked] = useState(false);
   const [activeFirstImpressionId, setActiveFirstImpressionId] = useState<string | null>(null);
@@ -2020,19 +2012,14 @@ export default function Messages() {
  }, []);
  const selectedTheme = CHAT_THEMES.find((theme) => theme.id === selectedThemeId) || FREE_CHAT_THEMES[0];
  const isDarkTheme = selectedTheme.id === "3d-stars" || selectedTheme.id === "3d-fire" || selectedTheme.id === "3d-galaxy";
- const isAppDark = appTheme === "dark";
- const chatUsesDarkColors = isAppDark || isDarkTheme;
+ // Resolve app mode in CSS from html.dark, including before hydration.
  const chatThemeStyle = {
    "--chat-accent": selectedTheme.colors.accent,
    "--chat-outgoing": selectedTheme.colors.outgoing,
-   "--chat-incoming": isAppDark ? "#1f2937" : selectedTheme.colors.incoming,
-   "--chat-panel": isAppDark ? "#111827" : selectedTheme.colors.panel,
-   "--chat-input": isAppDark ? "#1f2937" : selectedTheme.colors.input,
-   "--chat-bg": isAppDark ? "linear-gradient(135deg,#0f172a,#111827)" : selectedTheme.colors.background,
-   "--chat-selected": chatUsesDarkColors ? "rgba(255,255,255,.14)" : "rgba(15,23,42,.08)",
-   "--chat-hover": chatUsesDarkColors ? "rgba(255,255,255,.09)" : "rgba(15,23,42,.05)",
-   "--chat-text": chatUsesDarkColors ? "#f8fafc" : "#0f172a",
-   "--chat-text-muted": chatUsesDarkColors ? "#94a3b8" : "#64748b",
+   "--chat-theme-incoming": selectedTheme.colors.incoming,
+   "--chat-theme-panel": selectedTheme.colors.panel,
+   "--chat-theme-input": selectedTheme.colors.input,
+   "--chat-theme-bg": selectedTheme.colors.background,
  } as React.CSSProperties;
 
  const [myId, setMyId] = useState<string | null>(null);
@@ -2626,7 +2613,7 @@ export default function Messages() {
                  onClick={() => active && toggleReaction(message.id, active.userId, emoji)}
                  className={cn(
                    "flex h-8 w-8 items-center justify-center rounded-full text-lg transition hover:scale-125 duration-150 active:scale-95",
-                   hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100"
+                   hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100 dark:hover:bg-slate-700"
                  )}
                >
                  {emoji}
@@ -3047,6 +3034,7 @@ export default function Messages() {
  return (
  <>
  <div
+ data-chat-dark={isDarkTheme ? "true" : undefined}
  className={cn("chat-theme-surface grid h-full min-h-0 gap-4 rounded-none p-0 sm:rounded-2xl lg:grid-cols-[320px_1fr]", selectedTheme.is3d && "chat-theme-3d")}
  style={chatThemeStyle}
  >
@@ -3213,7 +3201,7 @@ export default function Messages() {
  <Button variant="ghost" size="icon" onClick={() => startCall("video")} disabled={!callApi.ready || callApi.inCall || !active.canSendMessages}><Video className="h-[16px] w-[16px]" /></Button>
  <DropdownMenu>
  <DropdownMenuTrigger asChild>
- <Button variant="ghost" size="icon"><MoreVertical className="h-[16px] w-[16px]" /></Button>
+ <Button variant="ghost" size="icon" aria-label="Conversation options"><MoreVertical className="h-[16px] w-[16px]" /></Button>
  </DropdownMenuTrigger>
  <DropdownMenuContent align="end">
  <DropdownMenuItem onClick={handleViewProfile}>View Profile</DropdownMenuItem>
@@ -3268,7 +3256,7 @@ export default function Messages() {
       type="button"
       onClick={() => void handleLoadOlderMessages()}
       disabled={isLoadingOlder}
-      className="rounded-full border border-rose-100 bg-white/90 px-4 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-rose-50 disabled:opacity-60"
+      className="rounded-full border border-rose-100 bg-white/90 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-rose-50 disabled:opacity-60"
     >
       {isLoadingOlder ? "Loading older messages..." : "Load older messages"}
     </button>
@@ -3276,7 +3264,7 @@ export default function Messages() {
 )}
 {active.isBlocked && (
   <div className="flex justify-center py-1" role="status">
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-3 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 dark:bg-slate-800 px-3 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
       <Lock className="h-3 w-3" />
       {active.blockedByMe ? "You blocked this contact. Unblock to send messages." : "This user blocked you. You cannot send messages."}
     </span>
@@ -3303,7 +3291,7 @@ export default function Messages() {
       <Fragment key={m.id}>
         {showDateSeparator && messageDateLabel && <div className="flex justify-center py-2"><span className="rounded-md border border-border bg-[var(--chat-input)] px-3 py-1 text-[11px] font-semibold text-[var(--chat-text-muted)] shadow-sm">{messageDateLabel}</span></div>}
       <div className="flex justify-center w-full my-2 relative z-10">
-        <span className="bg-slate-100/80 text-slate-500 text-[10px] font-bold px-3 py-1 rounded-full border border-slate-200/50 shadow-sm backdrop-blur-sm">
+        <span className="bg-slate-100/80 text-slate-500 dark:bg-slate-800 dark:text-slate-300 text-[10px] font-bold px-3 py-1 rounded-full border border-slate-200/50 shadow-sm backdrop-blur-sm">
           ⚙️ {displaySender} set messages to disappear: <strong className="text-slate-800">{modeText}</strong>
         </span>
       </div>
@@ -3322,7 +3310,7 @@ export default function Messages() {
        onClick={() => toggleSelectMessage(m)}
        className={cn(
          "grid h-6 w-6 shrink-0 place-items-center rounded-full border transition",
-         isSelected ? "border-[var(--chat-accent)] bg-[var(--chat-accent)] text-white" : "border-slate-300 bg-white/80 text-transparent"
+         isSelected ? "border-[var(--chat-accent)] bg-[var(--chat-accent)] text-white" : "border-slate-300 bg-white/80 dark:bg-slate-800/90 text-transparent"
        )}
        aria-label={isSelected ? "Unselect message" : "Select message"}
      >
@@ -3399,7 +3387,7 @@ export default function Messages() {
        const entries = Object.entries(reactions);
        if (entries.length === 0) return null;
        return (
-         <div className="absolute -bottom-2.5 right-3 z-10 flex items-center gap-1 rounded-full border border-slate-100 bg-white px-2 py-0.5 shadow-sm text-[10px] font-bold select-none text-slate-800">
+         <div className="absolute -bottom-2.5 right-3 z-10 flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 shadow-sm text-[10px] font-bold select-none text-slate-800">
            {entries.map(([emoji, userIds]: [string, any]) => {
              const hasReacted = myId ? userIds.includes(myId) : false;
              return (
@@ -3440,7 +3428,7 @@ export default function Messages() {
              onClick={() => toggleReaction(m.id, active.userId, emoji)}
              className={cn(
                "flex h-7 w-7 items-center justify-center rounded-full text-base transition hover:scale-125 duration-150 active:scale-95",
-               hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100"
+               hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100 dark:hover:bg-slate-700"
              )}
            >
              <ReactionEmoji emoji={emoji} />
@@ -3450,7 +3438,7 @@ export default function Messages() {
        <button
          type="button"
          onClick={() => addCustomReaction(m)}
-         className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:scale-125 hover:bg-slate-100"
+         className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-700"
          aria-label="Add another reaction"
        >
          <Plus className="h-4 w-4" />
@@ -3468,7 +3456,7 @@ export default function Messages() {
        onClick={() => toggleSelectMessage(m)}
        className={cn(
          "grid h-6 w-6 shrink-0 place-items-center rounded-full border transition",
-         isSelected ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-300 bg-white/80 text-transparent"
+         isSelected ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-300 bg-white/80 dark:bg-slate-800/90 text-transparent"
        )}
        aria-label={isSelected ? "Unselect message" : "Select message"}
      >
@@ -3487,7 +3475,7 @@ export default function Messages() {
    }}
    >
    {replyMessage && !isDeleted && (
-     <div className="mb-1 rounded-lg border-l-2 border-rose-400 bg-white/45 px-2 py-1 text-[11px] leading-tight text-[var(--chat-text)]">
+     <div className="mb-1 rounded-lg border-l-2 border-rose-400 bg-white/45 dark:bg-slate-700/60 px-2 py-1 text-[11px] leading-tight text-[var(--chat-text)]">
        <span className="block font-bold">{String(replyMessage.senderId) === String(myId) ? "You" : active.name}</span>
        <span className="line-clamp-1 opacity-80">{messageTextForActions(replyMessage)}</span>
      </div>
@@ -3511,7 +3499,7 @@ export default function Messages() {
        const entries = Object.entries(reactions);
        if (entries.length === 0) return null;
        return (
-         <div className="absolute -bottom-2.5 left-3 z-10 flex items-center gap-1 rounded-full border border-slate-100 bg-white px-2 py-0.5 shadow-sm text-[10px] font-bold select-none text-slate-800">
+         <div className="absolute -bottom-2.5 left-3 z-10 flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 shadow-sm text-[10px] font-bold select-none text-slate-800">
            {entries.map(([emoji, userIds]: [string, any]) => {
              const hasReacted = myId ? userIds.includes(myId) : false;
              return (
@@ -3552,7 +3540,7 @@ export default function Messages() {
              onClick={() => toggleReaction(m.id, active.userId, emoji)}
              className={cn(
                "flex h-7 w-7 items-center justify-center rounded-full text-base transition hover:scale-125 duration-150 active:scale-95",
-               hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100"
+               hasReacted ? "bg-rose-100/80 scale-110" : "hover:bg-slate-100 dark:hover:bg-slate-700"
              )}
            >
              <ReactionEmoji emoji={emoji} />
@@ -3562,7 +3550,7 @@ export default function Messages() {
        <button
          type="button"
          onClick={() => addCustomReaction(m)}
-         className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:scale-125 hover:bg-slate-100"
+         className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-700"
          aria-label="Add another reaction"
        >
          <Plus className="h-4 w-4" />
@@ -3595,16 +3583,16 @@ export default function Messages() {
  ) : selectedMessageIds.size > 0 ? (
  <div className="flex h-16 items-center justify-between border-t border-border bg-white px-4 text-slate-950 shadow-[0_-8px_20px_rgba(15,23,42,0.06)]">
  <div className="flex min-w-0 items-center gap-4">
- <button type="button" onClick={clearSelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100" aria-label="Cancel selection">
+ <button type="button" onClick={clearSelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Cancel selection">
  <X className="h-6 w-6" />
  </button>
  <span className="truncate text-sm font-semibold">{selectedMessageIds.size} selected</span>
  </div>
  <div className="flex items-center gap-2 sm:gap-4">
- <button type="button" onClick={copySelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100" title="Copy">
+ <button type="button" onClick={copySelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700" title="Copy">
  <Copy className="h-5 w-5" />
  </button>
- <button type="button" onClick={starSelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100" title="Star">
+ <button type="button" onClick={starSelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700" title="Star">
  <Star className="h-5 w-5" />
  </button>
  <button type="button" onClick={deleteSelectedMessages} className="grid h-10 w-10 place-items-center rounded-full text-slate-900 hover:bg-red-50 hover:text-red-600" title="Delete">
@@ -3615,7 +3603,7 @@ export default function Messages() {
  ) : (
  <form onSubmit={handleSend} className="shrink-0 border-t border-border p-3">
  {replyToMessage && !editingMessage && (
- <div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/80 px-3 py-2 text-xs text-slate-700">
+ <div className="mb-2 flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/80 dark:bg-slate-800 dark:border-slate-700 px-3 py-2 text-xs text-slate-700">
  <Reply className="h-4 w-4 text-rose-500" />
  <div className="min-w-0 flex-1">
  <p className="font-bold text-slate-900">Replying to {String(replyToMessage.senderId) === String(myId) ? "yourself" : active.name}</p>
@@ -3627,7 +3615,7 @@ export default function Messages() {
  </div>
  )}
  {editingMessage && (
- <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/90 px-3 py-2 text-xs text-slate-700">
+ <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/90 dark:bg-slate-800 dark:border-slate-700 px-3 py-2 text-xs text-slate-700">
  <Edit3 className="h-4 w-4 text-amber-600" />
  <div className="min-w-0 flex-1">
  <p className="font-bold text-slate-900">Editing message</p>
@@ -3677,7 +3665,7 @@ export default function Messages() {
   mediaInputRef.current?.click();
  }}
  disabled={isRecordingVoice}
- className={cn("relative h-[40px] w-[40px] shrink-0 rounded-full", mediaShareLimitReached && "bg-slate-100 text-slate-400 hover:bg-slate-100")}
+ className={cn("relative h-[40px] w-[40px] shrink-0 rounded-full", mediaShareLimitReached && "bg-slate-100 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700")}
  title={mediaShareLimitReached ? "Media sharing limit reached — view plans" : "Send photo or video"}
  >
  <Paperclip className="h-[16px] w-[16px]" />
@@ -3783,7 +3771,7 @@ export default function Messages() {
                   key={gift.label}
                   type="button"
                   onClick={() => sendGiftWithCoins(gift)}
-                  className="group relative flex flex-col justify-between items-center rounded-2xl border border-rose-100 bg-white/80 p-2.5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-rose-300 hover:shadow-md hover:shadow-rose-100/40"
+                  className="group relative flex flex-col justify-between items-center rounded-2xl border border-rose-100 bg-white/80 dark:bg-slate-800/90 p-2.5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-rose-300 hover:shadow-md hover:shadow-rose-100/40"
                 >
                   {/* Glowing SVG Center Container */}
                   <div className="relative my-2.5 grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-rose-50 to-pink-100/30 group-hover:scale-110 transition-transform duration-300">
@@ -4245,7 +4233,7 @@ export default function Messages() {
  title={category.label}
  className={cn(
  "grid h-9 w-9 shrink-0 place-items-center rounded-full text-lg transition",
- reactionEmojiCategory === category.id ? "bg-white shadow ring-1 ring-rose-300" : "hover:bg-white/80"
+ reactionEmojiCategory === category.id ? "bg-white shadow ring-1 ring-rose-300" : "hover:bg-white/80 dark:hover:bg-slate-800/90"
  )}
  >
  <HdEmoji emoji={category.icon} className="h-6 w-6" />

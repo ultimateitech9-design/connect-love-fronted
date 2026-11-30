@@ -158,9 +158,9 @@ export function RightRail() {
             border: "1px solid rgba(236,72,153,0.25)",
           }}
         >
-          <Sparkles className="h-[24px] w-[24px] text-rose-400 mx-auto mb-2" />
-          <h4 className="text-sm font-semibold text-rose-700 dark:text-rose-300 mb-1">Stand out with Premium</h4>
-          <p className="mt-1 text-xs text-rose-700/90 dark:text-rose-300/90 mb-3">
+          <Sparkles className="h-[24px] w-[24px] text-rose-600 mx-auto mb-2" />
+          <h4 className="text-sm font-semibold text-rose-900 mb-1">Stand out with Premium</h4>
+          <p className="mt-1 text-xs text-rose-800 mb-3">
             See who liked you and get more matches.
           </p>
           <Link href="/user/premium" className={upgradeStyles.button + " focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500"}>

@@ -936,8 +936,32 @@ button:hover .react-cry .cinematic-reaction-emoji {
 }
 
 .chat-theme-surface {
+  --chat-incoming: var(--chat-theme-incoming);
+  --chat-panel: var(--chat-theme-panel);
+  --chat-input: var(--chat-theme-input);
+  --chat-bg: var(--chat-theme-bg);
+  --chat-selected: rgba(15, 23, 42, .08);
+  --chat-hover: rgba(15, 23, 42, .05);
+  --chat-text: #0f172a;
+  --chat-text-muted: #64748b;
   background: var(--chat-bg);
   color: var(--chat-text);
+}
+
+/* Premium dark palettes remain readable in light mode too. */
+.chat-theme-surface[data-chat-dark="true"],
+.dark .chat-theme-surface {
+  --chat-selected: rgba(255, 255, 255, .14);
+  --chat-hover: rgba(255, 255, 255, .09);
+  --chat-text: #f8fafc;
+  --chat-text-muted: #94a3b8;
+}
+
+.dark .chat-theme-surface {
+  --chat-incoming: #1f2937;
+  --chat-panel: #111827;
+  --chat-input: #1f2937;
+  --chat-bg: linear-gradient(135deg, #0f172a, #111827);
 }
 
 .chat-theme-3d {
