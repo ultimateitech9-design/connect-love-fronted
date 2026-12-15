@@ -10,7 +10,6 @@ export const APP_LANGUAGES: AppLanguage[] = [
   { code: "en", translationCode: "en", name: "English", nativeName: "English" },
   { code: "as", translationCode: "as", name: "Assamese", nativeName: "অসমীয়া" },
   { code: "bn", translationCode: "bn", name: "Bengali", nativeName: "বাংলা" },
-  { code: "brx", translationCode: "brx", name: "Bodo", nativeName: "बड़ो" },
   { code: "doi", translationCode: "doi", name: "Dogri", nativeName: "डोगरी" },
   { code: "gu", translationCode: "gu", name: "Gujarati", nativeName: "ગુજરાતી" },
   { code: "hi", translationCode: "hi", name: "Hindi", nativeName: "हिन्दी" },
