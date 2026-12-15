@@ -65,7 +65,7 @@ function hideTranslationChrome() {
   document.body.style.setProperty("top", "0px", "important");
   document.body.style.setProperty("position", "static", "important");
   document.querySelectorAll<HTMLElement>(
-    'iframe.goog-te-banner-frame, iframe.skiptranslate, iframe[src*="translate.google"], [class*="VIpgJd-ZVi9od-ORHb"]',
+    'iframe.goog-te-banner-frame, iframe.skiptranslate, iframe[src*="translate.google"], [class*="VIpgJd-ZVi9od-ORHb"], .goog-te-spinner-pos, .goog-te-spinner, .VIpgJd-ZVi9od-aZ2wEe, [class*="VIpgJd-ZVi9od-aZ2wEe-"]',
   ).forEach((element) => {
     element.style.setProperty("display", "none", "important");
     element.style.setProperty("visibility", "hidden", "important");
