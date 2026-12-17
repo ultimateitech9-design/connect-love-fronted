@@ -211,7 +211,7 @@ export function Footer() {
         <div className="mx-auto max-w-7xl flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
           <p className="text-xs text-slate-500">&copy; {new Date().getFullYear()} Connect Love. All rights reserved.</p>
           <p className="text-xs text-slate-500 sm:text-right">
-            Designed and developed by <span className="font-semibold text-slate-400">Ultimate iTech Pvt. Ltd.</span>
+            Designed and developed by <a href="https://ultimateitech.com/" className="font-semibold text-slate-400 hover:underline">Ultimate iTech Pvt. Ltd.</a>
           </p>
         </div>
       </div>
